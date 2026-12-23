@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="description" content="Run nine synthetic jobs on a shared timeline. Retry a failure, replay receipts and see when fan-in can close.">
+	<title>Fan-out / Fan-in simulator · BOXER BLAST</title>
+	<link rel="icon" href="assets/boxer.svg">
+	<link rel="preload" href="assets/geist.woff2" as="font" type="font/woff2" crossorigin>
+	<link rel="stylesheet" href="styles.css">
+	<script type="module" src="app.mjs"></script>
+</head>
+<body>
+	<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+		<symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 1v15"/></symbol>
+		<symbol id="github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .8a11.5 11.5 0 0 0-3.64 22.4c.57.1.78-.25.78-.55v-2.13c-3.2.7-3.87-1.35-3.87-1.35-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.76 2.68 1.25 3.34.95.1-.75.4-1.25.73-1.54-2.55-.3-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.17A11 11 0 0 1 12 6.34c.98 0 1.96.13 2.88.38 2.19-1.48 3.16-1.17 3.16-1.17.63 1.59.24 2.76.12 3.05.74.8 1.18 1.83 1.18 3.09 0 4.42-2.69 5.39-5.25 5.68.42.36.78 1.06.78 2.14v3.14c0 .3.21.66.79.55A11.5 11.5 0 0 0 12 .8Z"/></symbol>
+		<symbol id="up-right" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+		<symbol id="play" viewBox="0 0 24 24"><path d="M6 4.6a1 1 0 0 1 1.5-.86L20 11.15a1 1 0 0 1 0 1.7L7.5 20.26A1 1 0 0 1 6 19.4Z"/></symbol>
+		<symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3.5"/></symbol>
+		<symbol id="step" viewBox="0 0 24 24"><path d="M4 5v14l11-7ZM19 5v14"/></symbol>
+		<symbol id="retry" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.2 7M3 4v7h7"/></symbol>
+		<symbol id="chart" viewBox="0 0 24 24"><path d="M3 3v18h18M7 6h7M11 11h10M7 16h10" stroke-width="2.1"/></symbol>
+		<symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+		<symbol id="fan" viewBox="0 0 24 24"><rect x="2" y="10" width="4" height="4" rx=".7"/><path d="M6 12h11M9 12V6q0-2 2-2h6M9 12v6q0 2 2 2h6"/><rect x="17" y="2" width="4" height="4" rx=".7"/><rect x="17" y="10" width="4" height="4" rx=".7"/><rect x="17" y="18" width="4" height="4" rx=".7"/></symbol>
+		<symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5L19 7" stroke-width="3"/></symbol>
+		<symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" stroke-width="2.5"/></symbol>
+		<symbol id="file" viewBox="0 0 24 24"><path d="M14 2H6q-2 0-2 2v16q0 2 2 2h12q2 0 2-2V8ZM14 2v6h6M8 12h8M8 16h6"/></symbol>
+		<symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+		<symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5q0-2-2-2H5Q3 3 3 5v8q0 2 2 2"/></symbol>
+		<symbol id="conflict" viewBox="0 0 24 24"><path d="M12 9v4M12 16.5v.1M10.3 4.5a2 2 0 0 1 3.4 0l8 13.3a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3Z"/></symbol>
+		<symbol id="terminal" viewBox="0 0 24 24"><path d="m4 5 7 7-7 7m9-1h7" stroke-width="2.3"/></symbol>
+		<symbol id="expand" viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4"/></symbol>
+		<symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.2" stroke-width="2.2"/></symbol>
+	</svg>
+
+	<header>
+		<nav class="wrap">
+			<div class="brand"><img src="assets/boxer.svg" alt="" width="30" height="30">BOXER BLAST</div>
+			<button id="help" class="link"><svg class="icon"><use href="#book"/></svg>How it works</button>
+			<a href="https://github.com/andrewyu0/11-fanout-fanin-orchestrator" target="_blank" rel="noopener" class="link" aria-label="Source code on GitHub">
+				<svg class="icon"><use href="#github"/></svg><span>Source code</span><svg class="icon small"><use href="#up-right"/></svg>
+			</a>
+		</nav>
+	</header>
+
+	<main class="wrap">
+		<section class="intro" aria-labelledby="title">
+			<div>
+				<h1 id="title">Fan-out <span>/</span> Fan-in simulator</h1>
+				<p id="instructions">Retry the failed job, then replay a receipt or inject a conflict to test fan-in.</p>
+			</div>
+			<div class="controls">
+				<button id="playback" class="button"></button>
+				<button id="action" class="button primary"></button>
+			</div>
+		</section>
+
+		<section class="panel timeline" aria-labelledby="timeline-title">
+			<div class="panel-head">
+				<h2 id="timeline-title"><svg class="icon"><use href="#chart"/></svg>Job timeline</h2>
+				<div class="metrics">
+					<span><svg class="icon"><use href="#clock"/></svg><span id="timer"></span></span>
+					<span id="retries"></span>
+				</div>
+				<ul id="legend" aria-label="Job states"></ul>
+			</div>
+			<div class="diagram">
+				<div class="rail start" aria-hidden="true">
+					<div class="hub">
+						<div class="fork"><svg class="icon"><use href="#fan"/></svg></div>
+						<strong>Fan-out</strong>
+						<span>9 jobs</span>
+					</div>
+					<svg class="wires" id="branches" viewBox="0 0 100 450" preserveAspectRatio="none"></svg>
+				</div>
+				<div class="lanes">
+					<div class="axis lane">
+						<span>Project</span>
+						<div id="scale"></div>
+						<span>State</span>
+					</div>
+					<div id="jobs"></div>
+				</div>
+				<div class="rail end">
+					<svg aria-hidden="true" class="wires" id="joins" viewBox="0 0 100 450" preserveAspectRatio="none"></svg>
+					<div class="hub">
+						<div class="meter">
+							<svg viewBox="0 0 100 100" id="gauge" aria-hidden="true"></svg>
+							<div class="ratio"><b id="count"></b><span>/9</span></div>
+						</div>
+						<strong>Fan-in</strong>
+						<span id="gate"></span>
+					</div>
+				</div>
+			</div>
+			<div id="review-alert" hidden></div>
+			<div class="visually-hidden" id="summary" role="status"></div>
+		</section>
+
+		<div class="details">
+			<section class="panel inspector" aria-labelledby="inspector-title">
+				<div class="panel-head">
+					<h2 id="inspector-title"><svg class="icon"><use href="#file"/></svg>Receipt inspector</h2>
+					<label class="picker">
+						<select id="project" aria-label="Inspect project"></select>
+						<svg class="icon"><use href="#down"/></svg>
+					</label>
+				</div>
+				<div class="receipt-body">
+					<dl id="receipt"></dl>
+					<p id="receipt-feedback" role="status"></p>
+					<div class="commands">
+						<button class="button" id="duplicate"><svg class="icon"><use href="#copy"/></svg>Replay receipt</button>
+						<button class="button" id="conflict-btn"><svg class="icon"><use href="#conflict"/></svg>Inject conflict</button>
+						<button class="button primary" id="resolve" hidden><svg class="icon"><use href="#check"/></svg>Keep original</button>
+					</div>
+				</div>
+			</section>
+			<section class="panel log" aria-labelledby="log-title">
+				<div class="panel-head">
+					<h2 id="log-title"><svg class="icon"><use href="#terminal"/></svg>Event log</h2>
+					<button class="link" id="view-all">View all<svg class="icon"><use href="#expand"/></svg></button>
+				</div>
+				<ol id="events" aria-label="Latest events"></ol>
+			</section>
+		</div>
+		<footer><svg class="icon"><use href="#info"/></svg>Simulated orchestration with synthetic data. No real workers or deployments.</footer>
+		<noscript>Enable JavaScript to run this local simulation.</noscript>
+	</main>
+
+	<dialog id="guide" aria-labelledby="guide-title">
+		<div class="panel-head">
+			<h2 id="guide-title">How it works</h2>
+			<button class="link close" aria-label="Close instructions"><svg class="icon"><use href="#cross"/></svg></button>
+		</div>
+		<ol>
+			<li><b>Fan out.</b> Replay the run to watch nine queued jobs share one simulated clock at 2× speed. Pause and step through state changes. A full replay resets the run and its receipts.</li>
+			<li><b>Retry job 06.</b> Its first build times out at 5.2 seconds. Only this job gets a second attempt. The other eight receipts stay in place.</li>
+			<li><b>Inspect a project.</b> Select a timeline row or use the dropdown. Project 03 maps to <code>cipher-kit</code>. The stable ID identifies the job even when the repository has no numeric prefix.</li>
+			<li><b>Test fan-in.</b> Only verified receipts count. An identical replay leaves the count unchanged. Inject a different revision to block closure with REVIEW, then keep the original to resolve it.</li>
+		</ol>
+		<p>This browser simulation uses fixed synthetic timings. It runs no infrastructure and makes no deployments.</p>
+	</dialog>
+	<dialog id="history" aria-labelledby="history-title">
+		<div class="panel-head">
+			<h2 id="history-title">Event log</h2>
+			<button class="link close" aria-label="Close event log"><svg class="icon"><use href="#cross"/></svg></button>
+		</div>
+		<ol id="all-events"></ol>
+	</dialog>
+</body>
+</html>
